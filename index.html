@@ -631,7 +631,7 @@ function orderedGroups(data){
   const blocks=[];
   Object.entries(famMap).forEach(([fam,members],idx)=>{
     const env=envelopeOf(members[0]);
-    blocks.push({fam:fam,members:members,key:env?env:900+idx});
+    blocks.push({fam:fam,members:members,key:fam==='宮下家'?18.5:(env?env:900+idx)}); // 宮下家は山田家(No.18)の下
   });
   const personal=data.filter(m=>m.family==='個人');
   const withEnv=personal.filter(m=>envelopeOf(m)).sort((a,b)=>envelopeOf(a)-envelopeOf(b));
