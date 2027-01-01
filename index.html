@@ -671,7 +671,7 @@ function togglePayment(family,name,idx){
   if(idx>=Math.max(collectedCount,currentYear===2027?1:0))return;
   const m=findMember(family,name);if(!m)return;
   const cur=m.payments[idx];
-  m.payments[idx]=cur>=10000?0:cur+1000;
+  m.payments[idx]=cur>=12000?0:cur+1000; // 1年分12,000円まで入れられる
   markUnsaved();renderAll();
 }
 function resetPayment(family,name,idx,e){
