@@ -329,11 +329,15 @@ function rosterData(){return ROSTER.map(m=>({family:m.family,name:m.name,payment
 function clone(x){return JSON.parse(JSON.stringify(x));}
 
 // 2026年で +1,000円（12月まで完納して1,000円多い）人は、2027年1月分の前納の可能性が高い
+function carryoverAmount(m,collected2026){
+  // 佐野家えまちゃんは2026年3月から納め始めたので必要額は10,000円（家族と同じく+1,000円）
+  if(m.family==='佐野家'&&m.name==='えま')return getTotalPaid(m)-10000;
+  return getTotalPaid(m)-collected2026*1000;
+}
 function carryoverCandidates(data2026,collected2026){
   // 2026年の必要額を超えた分（+1,000円、+8,000円など）は2027年へ繰り越せる
-  return data2026.filter(m=>getTotalPaid(m)-collected2026*1000>0);
+  return data2026.filter(m=>carryoverAmount(m,collected2026)>0);
 }
-function carryoverAmount(m,collected2026){return getTotalPaid(m)-collected2026*1000;}
 function make2027(data2026,collected2026){
   const data=data2026.map(m=>({family:m.family,name:m.name,payments:zeroPayments()}));
   carryoverCandidates(data2026,collected2026).forEach(c=>{
