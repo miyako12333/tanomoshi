@@ -619,19 +619,34 @@ function renderStats(){
     <div class="stat"><div class="stat-label">一部納入</div><div class="stat-value amber">${partial}名</div></div>
     <div class="stat"><div class="stat-label">未納</div><div class="stat-value red">${none}名</div></div>`;
 }
+
+// 表示順：封筒番号の順（家族1〜18 → 個人19〜40）、封筒なしは一番下。データ自体は並び替えない。
+function orderedGroups(data){
+  const famMap={};
+  data.forEach(m=>{if(m.family!=='個人'){if(!famMap[m.family])famMap[m.family]=[];famMap[m.family].push(m);}});
+  const blocks=[];
+  Object.entries(famMap).forEach(([fam,members],idx)=>{
+    const env=envelopeOf(members[0]);
+    blocks.push({fam:fam,members:members,key:env?env:900+idx});
+  });
+  const personal=data.filter(m=>m.family==='個人');
+  const withEnv=personal.filter(m=>envelopeOf(m)).sort((a,b)=>envelopeOf(a)-envelopeOf(b));
+  const noEnv=personal.filter(m=>!envelopeOf(m));
+  if(withEnv.length)blocks.push({fam:'個人',members:withEnv,key:19});
+  if(noEnv.length)blocks.push({fam:'個人（封筒なし）',members:noEnv,key:1000});
+  return blocks.sort((a,b)=>a.key-b.key);
+}
 function renderList(q=''){
-  const families={};
-  rawData.forEach(m=>{
+  const filtered=rawData.filter(m=>{
     const env=envelopeOf(m);
     const hay=m.name+' '+m.family+' '+(env?'封筒No.'+env+' '+env:'封筒なし')+' '+(NOTE_PERSON[m.name]||'');
-    if(q&&!hay.includes(q))return;
-    if(!families[m.family])families[m.family]=[];
-    families[m.family].push(m);
+    return !q||hay.includes(q);
   });
+  const groups=orderedGroups(filtered);
   const el=document.getElementById('memberList');el.innerHTML='';
-  Object.entries(families).forEach(([fam,members])=>{
+  groups.forEach(({fam,members})=>{
     const block=document.createElement('div');block.className='family-block';
-    const famBadge=fam==='個人'?'':envelopeBadge(members[0]);
+    const famBadge=fam.startsWith('個人')?'':envelopeBadge(members[0]);
     block.innerHTML='<div class="family-header">&#127968; '+fam+' '+famBadge+'</div>';
     members.forEach(m=>{
       const row=document.createElement('div');row.className='member-row';
@@ -642,14 +657,14 @@ function renderList(q=''){
         const lbl=v>0?(multi?(v/1000)+'k':'✓'):(i+1);
         cells+='<div class="'+cls+'" title="'+(i+1)+'月: ¥'+v.toLocaleString()+'" onclick="togglePayment(\''+m.family+'\',\''+m.name+'\','+i+')" oncontextmenu="resetPayment(\''+m.family+'\',\''+m.name+'\','+i+',event)" ontouchstart="startLongPress(\''+m.family+'\',\''+m.name+'\','+i+')" ontouchend="cancelLongPress()" ontouchmove="cancelLongPress()">'+lbl+'</div>';
       }
-      const personBadge=fam==='個人'?envelopeBadge(m):'';
+      const personBadge=fam.startsWith('個人')?envelopeBadge(m):'';
       const note=NOTE_PERSON[m.name]?'<span class="note-badge">'+NOTE_PERSON[m.name]+'</span>':'';
       row.innerHTML=personBadge+'<span class="member-name">'+m.name+'</span>'+note+'<div class="months-grid">'+cells+'</div><span class="total-badge">¥'+getTotalPaid(m).toLocaleString()+'</span><span class="status-badge '+st.cls+'">'+st.label+'</span>';
       block.appendChild(row);
     });
     el.appendChild(block);
   });
-  if(!Object.keys(families).length)el.innerHTML='<div style="background:#fff;border-radius:12px;padding:1rem;color:#888;font-size:13px">見つかりませんでした</div>';
+  if(!groups.length)el.innerHTML='<div style="background:#fff;border-radius:12px;padding:1rem;color:#888;font-size:13px">見つかりませんでした</div>';
 }
 function findMember(family,name){return rawData.find(x=>x.family===family&&x.name===name);}
 function togglePayment(family,name,idx){
@@ -701,12 +716,10 @@ function buildReportHTML(){
   let thCols='<th>封筒</th>';
   for(let i=0;i<months;i++)thCols+='<th>'+(i+1)+'月</th>';
   thCols+='<th>合計</th><th>状況</th>';
-  const families={};
-  rawData.forEach(m=>{if(!families[m.family])families[m.family]=[];families[m.family].push(m);});
   let tableRows='';
-  Object.entries(families).forEach(([fam,members])=>{
-    const famEnv=fam==='個人'?null:envelopeOf(members[0]);
-    tableRows+='<tr class="fam-row"><td class="fam-td" colspan="'+(months+4)+'">'+fam+(famEnv?'（封筒No.'+famEnv+'）':fam==='宮下家'?'（封筒は自分で用意）':fam==='個人'?'':'（封筒なし）')+'</td></tr>';
+  orderedGroups(rawData).forEach(({fam,members})=>{
+    const famEnv=fam.startsWith('個人')?null:envelopeOf(members[0]);
+    tableRows+='<tr class="fam-row"><td class="fam-td" colspan="'+(months+4)+'">'+fam+(famEnv?'（封筒No.'+famEnv+'）':fam==='宮下家'?'（封筒は自分で用意）':fam.startsWith('個人')?'':'（封筒なし）')+'</td></tr>';
     members.forEach(m=>{
       const st=getStatus(m),t=getTotalPaid(m),env=envelopeOf(m);
       let tds='<td>'+(env?'No.'+env:'なし')+'</td>';
@@ -779,18 +792,16 @@ function buildPrintHTML(){
     '<div class="print-summary-grid">'+monthCards+'</div>'+
     '<div class="print-total">累計合計　¥'+total.toLocaleString()+'　（完納'+complete.length+'名・一部納入'+partial.length+'名・未納'+none.length+'名）</div>'+
     (none.length&&collectedCount>0?'<div class="print-section-title">未納（'+none.length+'名）</div><div class="print-pills">'+pills(none,'none')+'</div>':'');
-  const families={};
-  rawData.forEach(m=>{if(!families[m.family])families[m.family]=[];families[m.family].push(m);});
   let thCols='<th>封筒</th>';
   for(let i=0;i<months;i++)thCols+='<th>'+(i+1)+'月</th>';
   thCols+='<th>合計</th><th>状況</th>';
   const ROWS_PAGE1=62,ROWS_PAGE_N=95;
   let pages=[],currentRows=[],currentCount=0,limit=ROWS_PAGE1;
-  Object.entries(families).forEach(([fam,members])=>{
+  orderedGroups(rawData).forEach(({fam,members})=>{
     const blockSize=members.length+1;
     if(currentCount+blockSize>limit&&currentRows.length>0){pages.push(currentRows);currentRows=[];currentCount=0;limit=ROWS_PAGE_N;}
-    const famEnv=fam==='個人'?null:envelopeOf(members[0]);
-    currentRows.push('<tr class="fam-row"><td colspan="'+(months+4)+'">'+fam+(famEnv?'（封筒No.'+famEnv+'）':fam==='宮下家'?'（封筒は自分で用意）':fam==='個人'?'':'（封筒なし）')+'</td></tr>');
+    const famEnv=fam.startsWith('個人')?null:envelopeOf(members[0]);
+    currentRows.push('<tr class="fam-row"><td colspan="'+(months+4)+'">'+fam+(famEnv?'（封筒No.'+famEnv+'）':fam==='宮下家'?'（封筒は自分で用意）':fam.startsWith('個人')?'':'（封筒なし）')+'</td></tr>');
     currentCount++;
     members.forEach(m=>{
       const st=getStatus(m),t=getTotalPaid(m),env=envelopeOf(m);
