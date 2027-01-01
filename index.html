@@ -395,14 +395,23 @@ function loadFromGAS(){
           state=obj.state;ensureYears();persistLocal();
         }
         renderAll();setSyncStatus('クラウドから読み込み完了','ok');
-      }else if(obj.status==='ok'&&Array.isArray(obj.data)){
-        // 旧形式：1年分だけ。その年のデータとして取り込み、もう一方の年はローカルを残す
-        const y=YEARS.includes(obj.year)?obj.year:2026;
-        const had2027=!!state.years[2027];
-        state.years[y]={collectedCount:obj.collectedCount||0,data:obj.data,deposits:(state.years[y]&&state.years[y].deposits)||{}};
-        if(y===2026&&!had2027)delete state.years[2027];
+      }else if(obj.status==='ok'&&Array.isArray(obj.data)&&decodeCloud(obj)){
         ensureYears();persistLocal();renderAll();
         setSyncStatus('クラウドから読み込み完了','ok');
+      }else if(obj.status==='ok'&&Array.isArray(obj.data)){
+        // 旧形式（2026年のみ）のクラウド。ローカルに2026年分が無いときだけ取り込む。
+        // すでに両年ある場合は、どちらの年か分からないデータで上書きしない。
+        const localTotal=state.years[2026].data.reduce((s,m)=>s+getTotalPaid(m),0);
+        const cloudTotal=obj.data.reduce((s,m)=>s+getTotalPaid(m),0);
+        if(localTotal===0&&cloudTotal>0&&(obj.collectedCount||0)<=12){
+          state.years[2026]={collectedCount:obj.collectedCount||0,data:obj.data,deposits:{}};
+          delete state.years[2027];
+          ensureYears();persistLocal();renderAll();
+          setSyncStatus('クラウドから読み込み完了','ok');
+        }else{
+          renderAll();
+          setSyncStatus('ローカルデータを使用中','ok');
+        }
       }else if(obj.status==='empty'){
         setSyncStatus('クラウドにデータなし（ローカル使用中）','ok');
       }else{
@@ -425,6 +434,29 @@ function persistLocal(){
   localStorage.setItem('tanomoshi_data',JSON.stringify(state.years[2026].data));
   localStorage.setItem('tanomoshi_collected',String(state.years[2026].collectedCount));
 }
+// クラウド（GAS）は collectedCount と data だけを保存するため、
+// 2026年・2027年の両方を data の中に入れて保存する。
+// collectedCount は「2026年の集金月×100＋2027年の集金月」で表す（例：1200＝2026年12月・2027年0月）。
+function encodeCloud(){
+  const y26=state.years[2026],y27=state.years[2027];
+  const data=y27.data.map((m,i)=>({
+    family:m.family,name:m.name,payments:m.payments,
+    payments2026:(y26.data[i]&&y26.data[i].name===m.name)?y26.data[i].payments:zeroPayments(),
+    payments2027:m.payments,
+    deposits2026:y26.deposits||{},deposits2027:y27.deposits||{}
+  }));
+  return {collectedCount:y26.collectedCount*100+y27.collectedCount,data:data};
+}
+function decodeCloud(obj){
+  if(!Array.isArray(obj.data)||!obj.data.length||!obj.data[0].payments2026)return false;
+  const cc=obj.collectedCount||0;
+  if(cc<=12)return false;
+  const data2026=obj.data.map(m=>({family:m.family,name:m.name,payments:m.payments2026}));
+  const data2027=obj.data.map(m=>({family:m.family,name:m.name,payments:m.payments2027||m.payments}));
+  state.years[2026]={collectedCount:Math.floor(cc/100),data:data2026,deposits:obj.data[0].deposits2026||{}};
+  state.years[2027]={collectedCount:cc%100,data:data2027,deposits:obj.data[0].deposits2027||{},carryoverApplied:true};
+  return true;
+}
 function saveData(){
   state.savedAt=new Date().toISOString();
   persistLocal();
@@ -432,8 +464,9 @@ function saveData(){
   const ts=(now.getMonth()+1)+'/'+now.getDate()+' '+now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
   setSyncStatus('保存済み '+ts,'ok');
   if(gasUrl){
+    const enc=encodeCloud();
     fetch(gasUrl,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'save',version:2,year:currentYear,collectedCount:state.years[currentYear].collectedCount,data:state.years[currentYear].data,state:state,savedAt:state.savedAt})})
+      body:JSON.stringify({action:'save',version:2,year:currentYear,collectedCount:enc.collectedCount,data:enc.data,state:state,savedAt:state.savedAt})})
     .then(()=>setSyncStatus('クラウド保存完了 '+ts,'ok'))
     .catch(()=>setSyncStatus('ローカル保存済み（クラウド失敗）','err'));
   }
