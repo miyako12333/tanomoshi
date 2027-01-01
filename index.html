@@ -74,6 +74,9 @@ h1{font-size:19px;font-weight:700;color:#26215C}
 .gas-panel h3{font-size:13px;font-weight:600;color:#534AB7;margin-bottom:8px}
 .gas-panel input{width:100%;padding:6px 10px;border:0.5px solid #ccc;border-radius:6px;font-size:12px;font-family:inherit;margin-bottom:6px}
 .gas-save-btn{padding:5px 14px;background:#534AB7;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit}
+.kiki-msg{background:#fff;border:2px dashed #c9a86a;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.kiki-msg h4{margin:0 0 8px;color:#8a6d2f;font-size:0.9em}
+.kiki-msg textarea{width:100%;box-sizing:border-box;border:1px solid #e3d5b8;border-radius:8px;padding:10px;font-size:1em;line-height:1.6;font-family:inherit;resize:vertical}
 #reportPreview{background:#fff;border-radius:12px;border:0.5px solid #e0dff8;overflow:hidden;font-family:'Hiragino Sans','Yu Gothic',sans-serif}
 .rp-head{background:linear-gradient(135deg,#534AB7 0%,#3C3489 100%);padding:18px 24px 14px;color:#fff}
 .rp-head-title{font-size:17px;font-weight:700;letter-spacing:.05em;margin-bottom:4px}
@@ -202,6 +205,7 @@ h1{font-size:19px;font-weight:700;color:#26215C}
 </div>
 
 <div id="tab-report" style="display:none">
+  <div id="kikiArea"></div>
   <div style="display:flex;justify-content:flex-end;margin-bottom:12px;gap:8px">
     <button class="dl-btn" onclick="printReport()" style="background:#378ADD">&#128424; 印刷用PDF</button>
     <button class="dl-btn" onclick="downloadReport()">&#128247; 画像でダウンロード</button>
@@ -755,8 +759,28 @@ function buildReportHTML(){
     '<tfoot><tr><td class="name-td" style="background:#F8F7FE;font-weight:700;color:#534AB7">月別合計</td>'+footTds+'</tr></tfoot></table></div></div>'+
     '</div><div class="rp-footer">東京たのもし　集金担当：あられ</div>';
 }
-function renderReport(){document.getElementById('reportPreview').innerHTML=buildReportHTML();}
+function kikiMessageText(){
+  const mo=Math.max(collectedCount,1);
+  const payers=rawData.filter(m=>m.payments[mo-1]>0);
+  const amount=payers.reduce((sum,m)=>sum+m.payments[mo-1],0);
+  return 'KIKIさんへ\n東京たのもし'+mo+'月分\n'+payers.length+'名 '+amount.toLocaleString()+'円でした\nいつも管理いただきありがとうございます！';
+}
+function renderKiki(){
+  const el=document.getElementById('kikiArea');if(!el)return;
+  el.innerHTML='<div class="kiki-msg"><h4>KIKIさんへの報告文（コピーして送れます）</h4>'+
+    '<textarea id="kikiText" rows="4" readonly>'+kikiMessageText()+'</textarea>'+
+    '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="dl-btn" onclick="copyKikiText(this)">報告文をコピー</button></div></div>';
+}
+function copyKikiText(btn){
+  const ta=document.getElementById('kikiText');if(!ta)return;
+  ta.select();
+  const done=()=>{btn.textContent='コピーしました';setTimeout(()=>btn.textContent='報告文をコピー',2000);};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(done).catch(()=>{document.execCommand('copy');done();});}
+  else{document.execCommand('copy');done();}
+}
+function renderReport(){renderKiki();document.getElementById('reportPreview').innerHTML=buildReportHTML();}
 async function downloadReport(){
+  renderKiki(); // 画像保存のタイミングで報告文も最新にする
   const el=document.getElementById('reportPreview');
   const btns=document.querySelectorAll('.dl-btn');const btn=btns[btns.length-1];
   const orig=btn.innerHTML;btn.textContent='生成中...';btn.disabled=true;
