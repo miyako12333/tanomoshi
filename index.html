@@ -242,7 +242,7 @@ let gasUrl=localStorage.getItem('tanomoshi_gas_url')||'';
 // 封筒番号（2027年・全40通）。家族用は家の名前、個人用は名前で引く。ramu・だいちは同じ19番。
 const ENVELOPE_FAMILY={'石渡家':1,'大川家':2,'小森家':3,'工藤家':4,'佐野家':5,'高塚家':6,'高宗家':7,'谷川家':8,'遠山家':9,'中島家':10,'成川家':11,'畠山家(あやかかぼ)':12,'畠山家(もこはた)':13,'丸山家(セイセイたく)':14,'丸山家(恵ミネ)':15,'峯島家':16,'村上家':17,'山田家':18};
 const ENVELOPE_PERSON={'ramu':19,'だいち':19,'あおたま':20,'あず':21,'あんじゅ':22,'渥美昌子':23,'えいこ':24,'えり':25,'かいり':26,'かず':27,'貴':28,'さお':29,'さわ':30,'すみ':31,'翼':32,'とっつ〜':33,'ぱん':34,'まっち':35,'み〜てる':36,'みつ':37,'るみこ':38,'よっし〜':39,'りむ':40};
-const NOTE_PERSON={'ちえこ':'京都へ移動'};
+const NOTE_PERSON={'ちえこ':'京都へ移動','江川':'福井に移動'};
 
 // 名簿（2026年から引き継ぎ）。封筒がない人も、払う可能性があるため全員残す。
 const ROSTER=[
@@ -642,8 +642,9 @@ function orderedGroups(data){
     blocks.push({fam:fam,members:members,key:fam==='宮下家'?18.5:(env?env:900+idx)}); // 宮下家は山田家(No.18)の下
   });
   const personal=data.filter(m=>m.family==='個人');
-  const withEnv=personal.filter(m=>envelopeOf(m)).sort((a,b)=>envelopeOf(a)-envelopeOf(b));
-  const noEnv=personal.filter(m=>!envelopeOf(m));
+  const withEnv=personal.filter(m=>envelopeOf(m)||m.name==='にしだよしこ')
+    .sort((a,b)=>(envelopeOf(a)||40.5)-(envelopeOf(b)||40.5)); // にしだよしこさんはりむさん(No.40)の次
+  const noEnv=personal.filter(m=>!envelopeOf(m)&&m.name!=='にしだよしこ');
   if(withEnv.length)blocks.push({fam:'個人',members:withEnv,key:19});
   if(noEnv.length)blocks.push({fam:'個人（封筒なし）',members:noEnv,key:1000});
   return blocks.sort((a,b)=>a.key-b.key);
