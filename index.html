@@ -326,13 +326,16 @@ function clone(x){return JSON.parse(JSON.stringify(x));}
 
 // 2026年で +1,000円（12月まで完納して1,000円多い）人は、2027年1月分の前納の可能性が高い
 function carryoverCandidates(data2026,collected2026){
-  return data2026.filter(m=>getTotalPaid(m)-collected2026*1000===1000);
+  // 2026年の必要額を超えた分（+1,000円、+8,000円など）は2027年へ繰り越せる
+  return data2026.filter(m=>getTotalPaid(m)-collected2026*1000>0);
 }
+function carryoverAmount(m,collected2026){return getTotalPaid(m)-collected2026*1000;}
 function make2027(data2026,collected2026){
   const data=data2026.map(m=>({family:m.family,name:m.name,payments:zeroPayments()}));
   carryoverCandidates(data2026,collected2026).forEach(c=>{
+    if(carryoverAmount(c,collected2026)!==1000)return; // +1,000円だけ最初から入れる。他は画面で選ぶ
     const t=data.find(m=>m.name===c.name&&m.family===c.family);
-    if(t)t.payments[0]=1000; // 2027年1月分として最初から入れておく（画面で外せる）
+    if(t)t.payments[0]=1000;
   });
   return {collectedCount:0,data:data,deposits:{},carryoverApplied:true};
 }
@@ -584,23 +587,24 @@ function renderCarryPanel(){
   if(currentYear!==2027){el.innerHTML='';return;}
   const y26=state.years[2026];
   const cands=carryoverCandidates(y26.data,y26.collectedCount);
-  const over=y26.data.filter(m=>getTotalPaid(m)-y26.collectedCount*1000>1000);
-  if(!cands.length&&!over.length){el.innerHTML='';return;}
+  if(!cands.length){el.innerHTML='';return;}
   let items=cands.map(c=>{
+    const amt=carryoverAmount(c,y26.collectedCount);
     const t=rawData.find(m=>m.name===c.name&&m.family===c.family);
-    const checked=t&&t.payments[0]>=1000?'checked':'';
-    const label=(c.family==='個人'?c.name+'さん':c.family+' '+c.name);
+    const checked=t&&t.payments[0]>=amt?'checked':'';
+    const label=(c.family==='個人'?c.name+'さん':c.family+' '+c.name)+'（+'+amt.toLocaleString()+'円）';
     return '<label class="carry-item"><input type="checkbox" '+checked+' onchange="toggleCarry(\''+c.family+'\',\''+c.name+'\',this.checked)">'+label+'</label>';
   }).join('');
-  let overText=over.length?'<p style="margin:8px 0 0">+2,000円以上の人（自動では入れていません。2027年分なら1月のマスを押して入れてください）：'+
-    over.map(m=>(m.family==='個人'?m.name+'さん':m.family+' '+m.name)+'（+'+(getTotalPaid(m)-y26.collectedCount*1000).toLocaleString()+'円）').join('、')+'</p>':'';
-  el.innerHTML='<div class="carry-panel"><h3>&#128260; 2026年からの繰り越し（+1,000円の人）</h3>'+
-    '<p>2026年12月まで完納して1,000円多い人は、2027年1月分の前納として最初から1,000円入れてあります。違う人はチェックを外してください。</p>'+
-    '<div class="carry-list">'+items+'</div>'+overText+'</div>';
+  el.innerHTML='<div class="carry-panel"><h3>&#128260; 2026年からの繰り越し</h3>'+
+    '<p>2026年で多く入っている分を、2027年1月分として入れられます。チェックを入れるとその金額が2027年1月に入り、外すと消えます。</p>'+
+    '<div class="carry-list">'+items+'</div></div>';
 }
 function toggleCarry(family,name,checked){
   const t=rawData.find(m=>m.name===name&&m.family===family);if(!t)return;
-  t.payments[0]=checked?1000:0;
+  const y26=state.years[2026];
+  const c=y26.data.find(m=>m.name===name&&m.family===family);
+  const amt=c?carryoverAmount(c,y26.collectedCount):1000;
+  t.payments[0]=checked?amt:0;
   markUnsaved();renderAll();
 }
 function renderStats(){
